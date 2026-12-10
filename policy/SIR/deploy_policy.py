@@ -176,6 +176,16 @@ def _grab_graph_payload(TASK_ENV, id_to_name_cache: dict):
     return graphs
 
 
+def _endpose_payload(TASK_ENV):
+    """Both end-effector poses (world frame, [x, y, z, qw, qx, qy, qz]), recorded in the demos by the same
+    get_arm_pose call. Needed by the point_geom modalities of the SIR adapter (gripper offsets), shipped only
+    when RMBENCH_SHIP_ENDPOSE=1 so every other checkpoint's payload is unchanged."""
+    if os.environ.get("RMBENCH_SHIP_ENDPOSE") != "1":
+        return None
+    return {"left_endpose": np.asarray(TASK_ENV.get_arm_pose("left"), dtype=np.float32),
+            "right_endpose": np.asarray(TASK_ENV.get_arm_pose("right"), dtype=np.float32)}
+
+
 def _target_instance_id_for(TASK_ENV):
     """observe_and_pickup only: the true target's graph node instance id, for the
     graph_ground_truth_target_filter debug flag (drops the other 4 shelf candidates from the
@@ -345,6 +355,9 @@ def eval(TASK_ENV, model, observation):
     if use_graph:
         payload["graphs"] = _grab_graph_payload(TASK_ENV, TASK_ENV._sir_id_to_name)
         payload["target_instance_id"] = TASK_ENV._sir_target_instance_id
+        ep = _endpose_payload(TASK_ENV)
+        if ep is not None:
+            payload["endpose"] = ep
         if os.environ.get("RMBENCH_LOG_REF_VISIBILITY_PATH"):
             _log_reference_visibility(TASK_ENV, payload["graphs"])
 
@@ -372,6 +385,9 @@ def eval(TASK_ENV, model, observation):
         if use_graph:
             update_payload["graphs"] = _grab_graph_payload(TASK_ENV, TASK_ENV._sir_id_to_name)
             update_payload["target_instance_id"] = TASK_ENV._sir_target_instance_id
+            ep = _endpose_payload(TASK_ENV)
+            if ep is not None:
+                update_payload["endpose"] = ep
         model.call(func_name="update_obs", obs=update_payload)
 
 

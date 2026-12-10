@@ -513,9 +513,22 @@ def eval_policy(task_name,
 
         succ = False
         model.call(func_name='reset_model')
+        # observe_and_pickup phase metrics (script/pickup_phase_metrics.py); inactive on other tasks
+        try:
+            from pickup_phase_metrics import PickupPhaseTracker
+            _phase = PickupPhaseTracker(TASK_ENV)
+        except Exception as _e:
+            print(f"[diag] phase tracker disabled: {_e}", flush=True)
+            _phase = None
         while TASK_ENV.take_action_cnt < TASK_ENV.step_lim:
             observation = TASK_ENV.get_obs()
             eval_func(TASK_ENV, model, observation)
+            if _phase is not None:
+                try:
+                    _phase.update(TASK_ENV)
+                except Exception as _e:                  # never let a metric kill an eval
+                    print(f"[diag] phase tracker disabled: {_e}", flush=True)
+                    _phase = None
             if TASK_ENV.eval_success:
                 succ = True
                 break
@@ -610,6 +623,11 @@ def eval_policy(task_name,
                 except (TypeError, ValueError):
                     continue
                 _diag[_attr] = [round(float(x), 5) for x in _arr.tolist()]
+        if _phase is not None:
+            try:
+                _diag.update(_phase.result(TASK_ENV))
+            except Exception as _e:
+                print(f"[diag] phase tracker result failed: {_e}", flush=True)
         if _diag:
             _diag = {"episode": int(TASK_ENV.test_num), "seed": int(now_seed),
                      "success": bool(succ), "steps": int(TASK_ENV.take_action_cnt), **_diag}
