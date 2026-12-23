@@ -22,7 +22,11 @@ Recorded keys (prefix op_):
   op_same_type_distractor                another candidate shares the target's model name
   op_target_shares_model_id              that distractor is the identical asset (model id too)
   op_modelnames, op_model_ids            the candidate assets in slot order
+  op_trace (only with RMBENCH_OP_TRACE=1) per policy step: [target xyz, left tcp xyz, right tcp xyz,
+                                         left gripper value, right gripper value], rounded to 4 decimals
 """
+import os
+
 import numpy as np
 
 TCP_OFFSET = 0.12
@@ -52,6 +56,7 @@ class PickupPhaseTracker:
         self.approach = None   # (idx, step, arm)
         self.grasp = None
         self.step = 0
+        self.trace = [] if os.environ.get("RMBENCH_OP_TRACE") == "1" else None
 
     def update(self, env):
         if not self.active:
@@ -68,12 +73,19 @@ class PickupPhaseTracker:
             closed = getattr(env.robot, f"is_{arm}_gripper_close")()
             if self.grasp is None and closed and d[j] < GRASP_M:
                 self.grasp = (j, self.step, arm)
+        if self.trace is not None:
+            tgt = pos[int(env.target_object_idx)]
+            row = [*tgt, *tcp(env.get_arm_pose("left")), *tcp(env.get_arm_pose("right")),
+                   float(env.robot.get_left_gripper_val()), float(env.robot.get_right_gripper_val())]
+            self.trace.append([round(float(v), 4) for v in row])
 
     def result(self, env):
         if not self.active:
             return {}
         tgt = int(env.target_object_idx)
         out = {"op_min_dist": [round(float(v), 4) for v in self.min_dist]}
+        if self.trace is not None:
+            out["op_trace"] = self.trace
         for key, ev in (("approach", self.approach), ("grasp", self.grasp)):
             if ev is not None:
                 out[f"op_first_{key}_idx"], out[f"op_first_{key}_step"], out[f"op_first_{key}_arm"] = int(ev[0]), int(ev[1]), ev[2]
