@@ -374,7 +374,8 @@ def eval(TASK_ENV, model, observation):
     if os.environ.get("RMBENCH_LOG_ACTIONS") == "1":
         _log_action_trace(TASK_ENV, actions)
     for i, action in enumerate(actions):
-        TASK_ENV.take_action(action, action_type="qpos")
+        # 14-D qpos targets, or 16-D end-effector poses when the checkpoint uses manager.action_space=ee
+        TASK_ENV.take_action(action, action_type="ee" if len(action) == 16 else "qpos")
         if TASK_ENV.eval_success or TASK_ENV.take_action_cnt >= TASK_ENV.step_lim:
             break
         if i == len(actions) - 1:
