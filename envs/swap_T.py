@@ -60,6 +60,7 @@ class swap_T(Base_Task):
         self.verify_T_block1_q = self.T_block2.get_pose().q
         self.verify_T_block2_q = self.T_block1.get_pose().q
 
+        self.best_release = None  # eval diagnostics, see check_success
         self.target_pose1 = np.concatenate([self.T_block1.get_pose().p, rotate_about_x_clockwise_90(self.T_block1.get_pose().q)])
         self.target_pose2 = np.concatenate([self.T_block2.get_pose().p, rotate_about_x_clockwise_90(self.T_block2.get_pose().q)])
             
@@ -127,6 +128,20 @@ class swap_T(Base_Task):
         self.T_block1_final_quat = T_block1_pose.q.tolist()
         self.T_block2_final_pos = T_block2_pose.p.tolist()
         self.T_block2_final_quat = T_block2_pose.q.tolist()
+
+        # Read-only: closest approach to the swapped goal with both blocks on the table and both grippers open.
+        # The values above only hold the last step, and a policy that misses the check swaps the blocks back.
+        if self.is_left_gripper_open() and self.is_right_gripper_open() and \
+            T_block1_pose.p[2] < 0.80 and T_block2_pose.p[2] < 0.80:
+            err = max(self.pos1_diff, self.pos2_diff)
+            if self.best_release is None or err < max(self.best_release["pos1"], self.best_release["pos2"]):
+                self.best_release = {
+                    "step": int(self.take_action_cnt), "pos1": self.pos1_diff, "pos2": self.pos2_diff,
+                    "angle1": self.angle1_deg, "angle2": self.angle2_deg,
+                    "z1": float(T_block1_pose.p[2]), "z2": float(T_block2_pose.p[2]),
+                    "dxy1": (T_block1_pose.p[:2] - self.target_pose2[:2]).tolist(),
+                    "dxy2": (T_block2_pose.p[:2] - self.target_pose1[:2]).tolist(),
+                }
 
         angle_th = np.deg2rad(15.0)
 

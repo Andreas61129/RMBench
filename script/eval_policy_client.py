@@ -628,6 +628,10 @@ def eval_policy(task_name,
                 _diag.update(_phase.result(TASK_ENV))
             except Exception as _e:
                 print(f"[diag] phase tracker result failed: {_e}", flush=True)
+        _best = getattr(TASK_ENV, "best_release", None)  # swap_T: placement error at the end of the swap
+        if isinstance(_best, dict):
+            _diag["best_release"] = {k: [round(x, 5) for x in v] if isinstance(v, list) else round(v, 5)
+                                     for k, v in _best.items()}
         if _diag:
             _diag = {"episode": int(TASK_ENV.test_num), "seed": int(now_seed),
                      "success": bool(succ), "steps": int(TASK_ENV.take_action_cnt), **_diag}
